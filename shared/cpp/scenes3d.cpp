@@ -640,7 +640,7 @@ struct Build {
     float ratio, border, chin, corner, depth, round, roll;
 };
 
-constexpr Build kPhone = {2.05f, 0.042f, 0, 0.155f, 0.105f, 0.02f, 0.046f};
+constexpr Build kPhone = {2.05f, 0.030f, 0, 0.088f, 0.098f, 0.014f, 0.024f};
 constexpr Build kTablet = {1.42f, 0.055f, 0, 0.075f, 0.036f, 0.008f, 0.015f};
 constexpr Build kMonitor = {16 / 9.0f, 0.016f, 0.02f, 0.02f, 0.045f, 0.004f, 0.01f};
 
@@ -738,10 +738,11 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
                      [&](const SkMatrix& to, const SkPath& path) { canvas->drawPath(path, Shaded({0, -length * unit}, {0, length * unit}, metal(at + way * shortSide, way), metal(at + way * shortSide + head * 0.01f, way), to)); }, nullptr);
         }
     };
-    const std::vector<std::pair<float, float>> power = {{phone ? 0.34f : 0.72f, phone ? 0.085f : 0.04f}}, volume = {{phone ? 0.42f : 0.6f, 0.065f}, {phone ? 0.24f : 0.44f, 0.065f}};
-    const bool rightSeen = lens.faces(at + hand * shortSide, hand), leftSeen = lens.faces(at - hand * shortSide, hand * -1.0f);
-    if (!rightSeen) buttons(1, power);
-    if (!leftSeen && phone) buttons(-1, volume);
+    const std::vector<std::pair<float, float>> rightButtons = phone
+        ? std::vector<std::pair<float, float>>{{0.42f, 0.135f}, {0.14f, 0.072f}}
+        : std::vector<std::pair<float, float>>{{0.72f, 0.04f}};
+    const bool rightSeen = lens.faces(at + hand * shortSide, hand);
+    if (!rightSeen) buttons(1, rightButtons);
 
     const auto front = [&](const SkMatrix& to, const SkPath& path) {
         canvas->drawPath(path, Shaded({-a, -b}, {a, b}, {0.115f, 0.118f, 0.13f, 1}, {0.03f, 0.03f, 0.034f, 1}, to));
@@ -765,7 +766,7 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
         lit.setShader(print.shader->makeWithLocalMatrix(to * SkMatrix::Translate(screen.fLeft, screen.fTop) * SkMatrix::Scale(screen.width() / print.width, screen.height() / print.height)));
         canvas->drawPath(glass, lit);
         if (!monitor && value("camera", 0, 1) > 0.5f) {
-            const float hole = (phone ? 0.021f : 0.0075f) * unit, off = phone ? rim + 0.047f * unit : rim * 0.5f;
+            const float hole = (phone ? 0.018f : 0.0075f) * unit, off = phone ? rim + 0.036f * unit : rim * 0.5f;
             const SkPoint spot = upright ? SkPoint{0, off - b} : SkPoint{off - a, 0};
             canvas->drawPath(SkPath::Circle(spot.fX, spot.fY, hole).makeTransform(to), Solid({0.012f, 0.012f, 0.016f, 1}));
             canvas->drawPath(SkPath::Circle(spot.fX, spot.fY, hole * 0.55f).makeTransform(to), Shaded(spot - SkPoint{hole, hole}, spot + SkPoint{hole, hole}, {0.16f, 0.2f, 0.32f, 1}, {0.02f, 0.02f, 0.05f, 1}, to));
@@ -785,18 +786,44 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
     }
     const Colour glass = {0.07f, 0.072f, 0.08f, 1};
     DrawSlab(canvas, lens, body, monitor ? dark : metal, front, back, &glass);
-    if (rightSeen) buttons(1, power);
-    if (leftSeen && phone) buttons(-1, volume);
+    if (rightSeen) buttons(1, rightButtons);
     if (behind && phone) {
-        for (int i = 0; i < 2; i++) {
-            const float ring = 0.105f * unit, thick = 0.03f * unit;
-            const SkV3 place = at + head * (longSide - (0.21f + 0.25f * i) * unit) + hand * (shortSide - 0.21f * unit) - out * (depth / 2 + thick / 2);
-            DrawSlab(canvas, lens, {place, hand, head * -1.0f, ring, ring, ring, thick, thick * 0.3f, thick * 0.3f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                canvas->drawPath(path, Solid(Times(tone, 0.5f)));
-                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.82f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.13f, 0.14f, 0.17f, 1}, {0.02f, 0.02f, 0.03f, 1}, to));
-                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.42f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.24f, 0.3f, 0.46f, 1}, {0.03f, 0.03f, 0.06f, 1}, to));
+        const Finish darkRing = [&](const SkV3& p, const SkV3& n) { return studio.metal(dusk, p - lens.middle, n, 0.26f); };
+        const auto drawLens = [&](float xOff, float yOff, float ring, float thick, bool periscope, bool sensorOnly) {
+            const SkV3 place = at + head * (longSide - yOff * unit) + hand * (shortSide - xOff * unit) - out * (depth / 2 + thick / 2);
+            DrawSlab(canvas, lens, {place, hand, head * -1.0f, ring, ring, ring, thick, thick * 0.28f, thick * 0.28f}, darkRing, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                canvas->drawPath(path, Solid({0.07f, 0.075f, 0.085f, 1}));
+                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.88f).makeTransform(to), Solid(Times(tone, 0.42f)));
+                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.78f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.12f, 0.13f, 0.16f, 1}, {0.015f, 0.018f, 0.025f, 1}, to));
+                if (periscope) {
+                    const float pw = ring * 0.42f, ph = ring * 0.34f;
+                    canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-pw, -ph, pw, ph), ring * 0.08f, ring * 0.08f)).makeTransform(to),
+                                     Shaded({-pw, -ph}, {pw, ph}, {0.18f, 0.24f, 0.42f, 1}, {0.02f, 0.025f, 0.05f, 1}, to));
+                } else if (!sensorOnly) {
+                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.44f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.22f, 0.28f, 0.48f, 1}, {0.02f, 0.025f, 0.055f, 1}, to));
+                } else {
+                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.40f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.14f, 0.10f, 0.16f, 1}, {0.02f, 0.015f, 0.025f, 1}, to));
+                }
+                canvas->drawPath(SkPath::Circle(-ring * 0.18f, -ring * 0.18f, ring * 0.11f).makeTransform(to), Solid({0.72f, 0.80f, 0.96f, 0.45f}));
             });
+        };
+
+        // 3 main vertical Ultra cameras (Ultra-wide, 200MP Main, 5x Periscope)
+        for (int i = 0; i < 3; i++) {
+            drawLens(0.195f, 0.19f + 0.235f * i, 0.095f * unit, 0.032f * unit, i == 2, false);
         }
+
+        // Laser AF sensor (top right) & 3x Telephoto lens (middle right)
+        drawLens(0.405f, 0.19f, 0.056f * unit, 0.018f * unit, false, true);
+        drawLens(0.405f, 0.425f, 0.064f * unit, 0.024f * unit, false, false);
+
+        // LED Flash between top & middle right lenses
+        const float flashR = 0.030f * unit, flashT = 0.006f * unit;
+        const SkV3 flashPlace = at + head * (longSide - 0.308f * unit) + hand * (shortSide - 0.405f * unit) - out * (depth / 2 + flashT / 2);
+        DrawSlab(canvas, lens, {flashPlace, hand, head * -1.0f, flashR, flashR, flashR, flashT, flashT * 0.3f, flashT * 0.3f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+            canvas->drawPath(path, Solid(Times(tone, 0.55f)));
+            canvas->drawPath(SkPath::Circle(0, 0, flashR * 0.78f).makeTransform(to), Shaded({-flashR, -flashR}, {flashR, flashR}, {0.98f, 0.95f, 0.84f, 1}, {0.82f, 0.77f, 0.64f, 1}, to));
+        });
     }
 }
 
