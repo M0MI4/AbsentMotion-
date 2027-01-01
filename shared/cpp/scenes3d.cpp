@@ -808,16 +808,16 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
             });
         };
 
-        // 3 main vertical Ultra cameras (Ultra-wide, 200MP Main, 5x Periscope)
+        
         for (int i = 0; i < 3; i++) {
             drawLens(0.195f, 0.19f + 0.235f * i, 0.095f * unit, 0.032f * unit, i == 2, false);
         }
 
-        // Laser AF sensor (top right) & 3x Telephoto lens (middle right)
+       
         drawLens(0.405f, 0.19f, 0.056f * unit, 0.018f * unit, false, true);
         drawLens(0.405f, 0.425f, 0.064f * unit, 0.024f * unit, false, false);
 
-        // LED Flash between top & middle right lenses
+        
         const float flashR = 0.030f * unit, flashT = 0.006f * unit;
         const SkV3 flashPlace = at + head * (longSide - 0.308f * unit) + hand * (shortSide - 0.405f * unit) - out * (depth / 2 + flashT / 2);
         DrawSlab(canvas, lens, {flashPlace, hand, head * -1.0f, flashR, flashR, flashR, flashT, flashT * 0.3f, flashT * 0.3f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
