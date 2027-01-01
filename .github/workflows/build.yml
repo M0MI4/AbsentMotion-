@@ -34,10 +34,25 @@ jobs:
         run: |
           rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
           echo 'org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64' >> gradle.properties
+      - name: Cache Skia build
+        id: cache-skia
+        uses: actions/cache@v4
+        with:
+          path: third_party/skia/out
+          key: skia-foss-${{ hashFiles('tools/build_skia.sh', 'tools/skia-patches/**') }}
       - name: Build Skia
+        if: steps.cache-skia.outputs.cache-hit != 'true'
         run: tools/build_skia.sh
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            /root/.gradle/caches
+            /root/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
       - name: Build the foss APK
-        run: ./gradlew :app:assembleFossRelease --no-daemon
+        run: ./gradlew :app:assembleFossRelease --no-daemon -Djava.net.preferIPv4Stack=true
       - name: Sign APK
         run: |
           keytool -genkey -v -keystore /tmp/custom.jks -keyalg RSA -keysize 2048 -validity 10000 -alias custom -storepass 123456 -keypass 123456 -dname "CN=Custom"
