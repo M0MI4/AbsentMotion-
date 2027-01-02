@@ -640,7 +640,7 @@ struct Build {
     float ratio, border, chin, corner, depth, round, roll;
 };
 
-constexpr Build kPhone = {2.095f, 0.026f, 0, 0.095f, 0.101f, 0.012f, 0.022f};
+constexpr Build kPhone = {2.095f, 0.026f, 0, 0.092f, 0.101f, 0.012f, 0.022f};
 constexpr Build kTablet = {1.42f, 0.055f, 0, 0.075f, 0.036f, 0.008f, 0.015f};
 constexpr Build kMonitor = {16 / 9.0f, 0.016f, 0.02f, 0.02f, 0.045f, 0.004f, 0.01f};
 
@@ -776,8 +776,8 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
             const float hole = (phone ? 0.017f : 0.0075f) * unit, off = phone ? rim + 0.033f * unit : rim * 0.5f;
             const SkPoint spot = upright ? SkPoint{0, off - b} : SkPoint{off - a, 0};
             canvas->drawPath(SkPath::Circle(spot.fX, spot.fY, hole).makeTransform(to), Solid({0.01f, 0.01f, 0.014f, 1}));
-            canvas->drawPath(SkPath::Circle(spot.fX, spot.fY, hole * 0.56f).makeTransform(to), Shaded(spot - SkPoint{hole, hole}, spot + SkPoint{hole, hole}, {0.18f, 0.24f, 0.38f, 1}, {0.015f, 0.018f, 0.04f, 1}, to));
-            if (phone) canvas->drawPath(SkPath::Circle(spot.fX - hole * 0.22f, spot.fY - hole * 0.22f, hole * 0.16f).makeTransform(to), Solid({0.75f, 0.84f, 0.98f, 0.55f}));
+            canvas->drawPath(SkPath::Circle(spot.fX, spot.fY, hole * 0.56f).makeTransform(to), Shaded(spot - SkPoint{hole, hole}, spot + SkPoint{hole, hole}, {0.14f, 0.19f, 0.32f, 1}, {0.012f, 0.015f, 0.032f, 1}, to));
+            if (phone) canvas->drawPath(SkPath::Circle(spot.fX - hole * 0.22f, spot.fY - hole * 0.22f, hole * 0.15f).makeTransform(to), Solid({0.70f, 0.80f, 0.96f, 0.48f}));
         }
         const SkV3 way = Unit(lens.eye - at);
         DrawReflection(canvas, path, to, a, b, std::clamp(0.9f * way.dot(right) - 0.05f, -0.6f, 0.6f), std::clamp(value("reflection", 0, 0), 0.0f, 1.0f));
@@ -792,7 +792,88 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
         plain(neck, 0.9f);
         return;
     }
+    const auto drawRearCameras = [&]() {
+        const float islandT = 0.018f * unit, islandA = 0.132f * unit, islandB = 0.372f * unit;
+        const SkV3 islandAt = at + head * (longSide - 0.425f * unit) + hand * (shortSide - 0.185f * unit) - out * (depth / 2 + islandT / 2);
+        const SkV3 rightColAt = at + head * (longSide - 0.315f * unit) + hand * (shortSide - 0.395f * unit) - out * (depth / 2 + 0.012f * unit);
+        const Colour islandTint = Linear(Mix(tone, {0.12f, 0.13f, 0.16f, 1}, 0.10f));
+        const Finish islandEdge = [&](const SkV3& p, const SkV3& n) { return studio.metal(islandTint, p - lens.middle, n, 0.22f); };
+        const Finish ringMetal = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear(Mix(tone, {0.04f, 0.045f, 0.055f, 1}, 0.62f)), p - lens.middle, n, 0.24f); };
+
+        const auto drawLens = [&](float xOff, float yOff, float baseDepth, float ring, float thick, bool periscope, bool sensorOnly) {
+            const SkV3 place = at + head * (longSide - yOff * unit) + hand * (shortSide - xOff * unit) - out * (baseDepth + thick / 2);
+            DrawSlab(canvas, lens, {place, hand, head * -1.0f, ring, ring, ring, thick, thick * 0.26f, thick * 0.28f}, ringMetal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                canvas->drawPath(path, Solid(Mix(tone, {0.06f, 0.065f, 0.075f, 1}, 0.68f)));
+                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.91f).makeTransform(to), Solid({0.025f, 0.028f, 0.034f, 1}));
+                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.82f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.07f, 0.075f, 0.095f, 1}, {0.008f, 0.010f, 0.015f, 1}, to));
+                if (periscope) {
+                    const float pw = ring * 0.40f, ph = ring * 0.32f;
+                    canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-pw, -ph, pw, ph), ring * 0.07f, ring * 0.07f)).makeTransform(to),
+                                     Shaded({-pw, -ph}, {pw, ph}, {0.10f, 0.14f, 0.28f, 1}, {0.012f, 0.015f, 0.032f, 1}, to));
+                } else if (!sensorOnly) {
+                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.44f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.11f, 0.15f, 0.30f, 1}, {0.010f, 0.012f, 0.028f, 1}, to));
+                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.21f).makeTransform(to), Solid({0.008f, 0.010f, 0.018f, 1}));
+                } else {
+                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.40f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.09f, 0.06f, 0.11f, 1}, {0.010f, 0.008f, 0.016f, 1}, to));
+                }
+                canvas->drawPath(SkPath::Circle(-ring * 0.20f, -ring * 0.20f, ring * 0.095f).makeTransform(to), Solid({0.68f, 0.78f, 0.96f, 0.40f}));
+                canvas->drawPath(SkPath::Circle(ring * 0.15f, ring * 0.16f, ring * 0.045f).makeTransform(to), Solid({0.38f, 0.54f, 0.88f, 0.26f}));
+            });
+        };
+
+        const auto drawLeftColumn = [&]() {
+            DrawSlab(canvas, lens, {islandAt, hand, head * -1.0f, islandA, islandB, islandA, islandT, islandT * 0.32f, islandT * 0.38f}, islandEdge, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                const Colour top = studio.matte(islandTint, islandAt + head * islandB, out * -1.0f, 0.14f);
+                const Colour bot = studio.matte(Linear(Times(tone, 0.68f)), islandAt - head * islandB, out * -1.0f, 0.12f);
+                canvas->drawPath(path, Shaded({-islandA, -islandB}, {islandA, islandB}, top, bot, to));
+                DrawReflection(canvas, path, to, islandA, islandB, 0.10f, 0.22f);
+            });
+            std::array<int, 3> order = {0, 1, 2};
+            const auto depthOf = [&](int i) {
+                const SkV3 p = at + head * (longSide - (0.185f + 0.240f * i) * unit) + hand * (shortSide - 0.185f * unit) - out * (depth / 2 + islandT + 0.012f * unit);
+                return lens.seen(p).z;
+            };
+            std::sort(order.begin(), order.end(), [&](int u, int v) { return depthOf(u) > depthOf(v); });
+            for (const int i : order) {
+                drawLens(0.185f, 0.185f + 0.240f * i, depth / 2 + islandT, 0.114f * unit, 0.022f * unit, i == 2, false);
+            }
+        };
+
+        const auto drawRightColumn = [&]() {
+            struct Item { float z; std::function<void()> draw; };
+            std::vector<Item> items;
+            const auto posOf = [&](float yOff, float t) {
+                return at + head * (longSide - yOff * unit) + hand * (shortSide - 0.395f * unit) - out * (depth / 2 + t / 2);
+            };
+            items.push_back({lens.seen(posOf(0.205f, 0.014f * unit)).z, [&]() {
+                drawLens(0.395f, 0.205f, depth / 2, 0.062f * unit, 0.014f * unit, false, true);
+            }});
+            items.push_back({lens.seen(posOf(0.315f, 0.005f * unit)).z, [&]() {
+                const float flashR = 0.026f * unit, flashT = 0.005f * unit;
+                const SkV3 flashPlace = posOf(0.315f, flashT);
+                DrawSlab(canvas, lens, {flashPlace, hand, head * -1.0f, flashR, flashR, flashR, flashT, flashT * 0.3f, flashT * 0.3f}, ringMetal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                    canvas->drawPath(path, Solid(Times(tone, 0.55f)));
+                    canvas->drawPath(SkPath::Circle(0, 0, flashR * 0.80f).makeTransform(to), Shaded({-flashR, -flashR}, {flashR, flashR}, {0.99f, 0.97f, 0.88f, 1}, {0.84f, 0.80f, 0.68f, 1}, to));
+                });
+            }});
+            items.push_back({lens.seen(posOf(0.425f, 0.022f * unit)).z, [&]() {
+                drawLens(0.395f, 0.425f, depth / 2, 0.064f * unit, 0.022f * unit, false, false);
+            }});
+            std::sort(items.begin(), items.end(), [](const Item& u, const Item& v) { return u.z > v.z; });
+            for (const Item& item : items) item.draw();
+        };
+
+        if (lens.seen(rightColAt).z > lens.seen(islandAt).z) {
+            drawRightColumn();
+            drawLeftColumn();
+        } else {
+            drawLeftColumn();
+            drawRightColumn();
+        }
+    };
+
     const Colour glass = {0.07f, 0.072f, 0.08f, 1};
+    if (!behind && phone) drawRearCameras();
     DrawSlab(canvas, lens, body, monitor ? dark : metal, front, back, &glass);
     if (rightSeen) buttons(1, rightButtons);
     if (phone && lens.faces(at - head * longSide, head * -1.0f)) {
@@ -812,52 +893,7 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
         canvas->drawPath(SkPath::Circle(-0.16f * unit, 0, depth * 0.08f).makeTransform(tm), Solid({0.03f, 0.032f, 0.038f, 1}));
         canvas->drawPath(SkPath::Circle(0.16f * unit, 0, depth * 0.08f).makeTransform(tm), Solid({0.03f, 0.032f, 0.038f, 1}));
     }
-    if (behind && phone) {
-        const float islandT = 0.022f * unit, islandA = 0.122f * unit, islandB = 0.352f * unit;
-        const SkV3 islandAt = at + head * (longSide - 0.425f * unit) + hand * (shortSide - 0.195f * unit) - out * (depth / 2 + islandT / 2);
-        const Colour islandTint = Linear(Mix(tone, {0.72f, 0.75f, 0.82f, 1}, 0.22f));
-        const Finish islandEdge = [&](const SkV3& p, const SkV3& n) { return studio.metal(islandTint, p - lens.middle, n, 0.18f); };
-        DrawSlab(canvas, lens, {islandAt, hand, head * -1.0f, islandA, islandB, islandA, islandT, islandT * 0.32f, islandT * 0.38f}, islandEdge, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-            const Colour top = studio.matte(islandTint, islandAt + head * islandB, out * -1.0f, 0.22f);
-            const Colour bot = studio.matte(Linear(Times(tone, 0.68f)), islandAt - head * islandB, out * -1.0f, 0.16f);
-            canvas->drawPath(path, Shaded({-islandA, -islandB}, {islandA, islandB}, top, bot, to));
-            DrawReflection(canvas, path, to, islandA, islandB, 0.12f, 0.32f);
-        });
-
-        const auto drawLens = [&](float xOff, float yOff, float baseDepth, float ring, float thick, bool periscope, bool sensorOnly) {
-            const SkV3 place = at + head * (longSide - yOff * unit) + hand * (shortSide - xOff * unit) - out * (baseDepth + thick / 2);
-            DrawSlab(canvas, lens, {place, hand, head * -1.0f, ring, ring, ring, thick, thick * 0.26f, thick * 0.28f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                canvas->drawPath(path, Solid(Times(tone, 0.72f)));
-                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.90f).makeTransform(to), Solid({0.045f, 0.048f, 0.055f, 1}));
-                canvas->drawPath(SkPath::Circle(0, 0, ring * 0.80f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.11f, 0.12f, 0.15f, 1}, {0.012f, 0.015f, 0.022f, 1}, to));
-                if (periscope) {
-                    const float pw = ring * 0.44f, ph = ring * 0.35f;
-                    canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-pw, -ph, pw, ph), ring * 0.07f, ring * 0.07f)).makeTransform(to),
-                                     Shaded({-pw, -ph}, {pw, ph}, {0.19f, 0.26f, 0.46f, 1}, {0.018f, 0.022f, 0.05f, 1}, to));
-                } else if (!sensorOnly) {
-                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.48f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.20f, 0.27f, 0.50f, 1}, {0.018f, 0.022f, 0.055f, 1}, to));
-                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.24f).makeTransform(to), Solid({0.015f, 0.018f, 0.032f, 1}));
-                } else {
-                    canvas->drawPath(SkPath::Circle(0, 0, ring * 0.42f).makeTransform(to), Shaded({-ring, -ring}, {ring, ring}, {0.15f, 0.09f, 0.17f, 1}, {0.018f, 0.012f, 0.024f, 1}, to));
-                }
-                canvas->drawPath(SkPath::Circle(-ring * 0.20f, -ring * 0.20f, ring * 0.11f).makeTransform(to), Solid({0.78f, 0.86f, 0.99f, 0.55f}));
-                canvas->drawPath(SkPath::Circle(ring * 0.14f, ring * 0.15f, ring * 0.055f).makeTransform(to), Solid({0.45f, 0.62f, 0.95f, 0.35f}));
-            });
-        };
-
-        for (int i = 0; i < 3; i++) {
-            drawLens(0.195f, 0.195f + 0.230f * i, depth / 2 + islandT, 0.094f * unit, 0.024f * unit, i == 2, false);
-        }
-        drawLens(0.415f, 0.195f, depth / 2, 0.052f * unit, 0.014f * unit, false, true);
-        drawLens(0.415f, 0.425f, depth / 2, 0.068f * unit, 0.026f * unit, false, false);
-
-        const float flashR = 0.032f * unit, flashT = 0.006f * unit;
-        const SkV3 flashPlace = at + head * (longSide - 0.310f * unit) + hand * (shortSide - 0.415f * unit) - out * (depth / 2 + flashT / 2);
-        DrawSlab(canvas, lens, {flashPlace, hand, head * -1.0f, flashR, flashR, flashR, flashT, flashT * 0.3f, flashT * 0.3f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-            canvas->drawPath(path, Solid(Times(tone, 0.62f)));
-            canvas->drawPath(SkPath::Circle(0, 0, flashR * 0.78f).makeTransform(to), Shaded({-flashR, -flashR}, {flashR, flashR}, {0.98f, 0.95f, 0.84f, 1}, {0.82f, 0.77f, 0.64f, 1}, to));
-        });
-    }
+    if (behind && phone) drawRearCameras();
 }
 
 struct Strip {
