@@ -688,16 +688,24 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
     const float size = std::max(a, tall / 2);
     const Lens lens(value, stage, stand ? SkV3{0, -tall / 2, 0} : at, size, std::hypot(a, tall / 2) + depth);
 
-    const Colour rawTone = ColourOf(value, "color", {0.55f, 0.56f, 0.59f, 1});
-    const Colour tone = !phone ? rawTone
-        : model == 4 ? Colour{0.93f, 0.93f, 0.91f, 1}
-        : model == 5 ? Colour{0.84f, 0.76f, 0.58f, 1}
-        : model == 6 ? Colour{0.55f, 0.57f, 0.61f, 1}
+    const Colour rawTone = ColourOf(value, "color", {0.643f, 0.655f, 0.682f, 1});
+    const bool isDefCol = phone && std::fabs(rawTone.fR - 0.643f) < 0.02f && std::fabs(rawTone.fG - 0.655f) < 0.02f && std::fabs(rawTone.fB - 0.682f) < 0.02f;
+    const Colour tone = !isDefCol ? rawTone
+        : model == 1 ? Colour{0.38f, 0.16f, 0.20f, 1}
+        : model == 2 ? Colour{0.23f, 0.245f, 0.26f, 1}
+        : model == 4 ? Colour{0.96f, 0.96f, 0.94f, 1}
+        : model == 5 ? Colour{0.89f, 0.82f, 0.62f, 1}
+        : model == 6 ? Colour{0.56f, 0.58f, 0.61f, 1}
         : rawTone;
+    const Colour frameTone = !phone ? tone
+        : model == 2 && isDefCol ? Colour{0.46f, 0.48f, 0.51f, 1}
+        : model == 4 && isDefCol ? Colour{0.82f, 0.83f, 0.85f, 1}
+        : model == 5 && isDefCol ? Colour{0.90f, 0.82f, 0.58f, 1}
+        : tone;
     const SkV3 sight = lens.eye - lens.middle, key = lens.lamp(value);
     const Studio studio{lens.eye, key, size, std::atan2(sight.x, -sight.z) + (135 - value("light", 0, 135)) / 90 * 1.9f, std::clamp(value("brightness", 0, 1), 0.0f, 4.0f)};
-    const Colour clear = Linear(tone), dusk = Linear(Mix(tone, {0.05f, 0.05f, 0.055f, 1}, 0.75f));
-    const Finish metal = [&](const SkV3& p, const SkV3& n) { return studio.metal(clear, p - lens.middle, n, 0.22f); };
+    const Colour clear = Linear(tone), frameClear = Linear(frameTone), dusk = Linear(Mix(tone, {0.05f, 0.05f, 0.055f, 1}, 0.75f));
+    const Finish metal = [&](const SkV3& p, const SkV3& n) { return studio.metal(frameClear, p - lens.middle, n, 0.22f); };
     const Finish dark = [&](const SkV3& p, const SkV3& n) { return studio.metal(dusk, p, n, 0.4f); };
 
     Ground ground;
@@ -755,7 +763,7 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
     };
     const std::vector<std::pair<float, float>> rightBtns = !phone
         ? std::vector<std::pair<float, float>>{{0.72f, 0.04f}}
-        : model == 1 ? std::vector<std::pair<float, float>>{{0.24f, 0.11f}, {-0.34f, 0.07f}}
+        : model == 1 ? std::vector<std::pair<float, float>>{{0.28f, 0.125f}, {-0.34f, 0.105f}}
         : model == 2 ? std::vector<std::pair<float, float>>{{0.36f, 0.07f}, {0.10f, 0.125f}}
         : model == 3 ? std::vector<std::pair<float, float>>{{0.34f, 0.085f}}
         : std::vector<std::pair<float, float>>{{0.42f, 0.135f}, {0.14f, 0.070f}};
@@ -817,8 +825,17 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
         DrawReflection(canvas, path, to, a, b, std::clamp(0.9f * way.dot(right) - 0.05f, -0.6f, 0.6f), std::clamp(value("reflection", 0, 0), 0.0f, 1.0f));
     };
     const auto back = [&](const SkMatrix& to, const SkPath& path) {
-        const Colour high = studio.matte(clear, at - down * b, out * -1.0f, 0.1f), low = studio.matte(Linear(Times(tone, 0.72f)), at + down * b, out * -1.0f, 0.1f);
+        const float drop = phone && (model == 4 || model == 5) ? 0.88f : 0.76f;
+        const Colour baseHi = phone && (model == 4 || model == 5) ? Mix(tone, {1, 1, 1, 1}, 0.12f) : tone;
+        const Colour high = studio.matte(Linear(baseHi), at - down * b, out * -1.0f, 0.1f);
+        const Colour low = studio.matte(Linear(Times(tone, drop)), at + down * b, out * -1.0f, 0.1f);
         canvas->drawPath(path, Shaded({-a, -b}, {a, b}, high, low, to));
+        if (phone && model == 1) {
+            const float gx = shortSide * 0.89f, gTop = -longSide + 0.60f * unit, gBot = longSide - 0.06f * unit;
+            const SkRect glassBox = upright ? SkRect::MakeLTRB(-gx, gTop, gx, gBot) : SkRect::MakeLTRB(gTop, -gx, gBot, gx);
+            const SkPath glassPanel = SkPath::RRect(SkRRect::MakeRectXY(glassBox, 0.095f * unit, 0.095f * unit)).makeTransform(to);
+            canvas->drawPath(glassPanel, Shaded({-a, -b}, {a, b}, Times(high, 0.90f), Times(low, 0.92f), to));
+        }
     };
     if (stand && behind) {
         DrawSlab(canvas, lens, body, monitor ? dark : metal, front, back);
@@ -902,45 +919,59 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
             if (lens.seen(rightColAt).z > lens.seen(islandAt).z) { drawRightCol(); drawLeftCol(); }
             else { drawLeftCol(); drawRightCol(); }
         } else if (model == 1) {
-            const float platT = 0.024f * unit, platA = 0.435f * unit, platB = 0.255f * unit;
-            const SkV3 platAt = posBack(0.50f, 0.335f, depth / 2 + platT / 2);
-            const Colour platTint = Linear(Mix(tone, {0.10f, 0.11f, 0.13f, 1}, 0.08f));
+            const float platT = 0.026f * unit, platA = 0.445f * unit, platB = 0.240f * unit;
+            const SkV3 platAt = posBack(0.50f, 0.305f, depth / 2 + platT / 2);
+            const Colour platTint = Linear(Mix(tone, {0.08f, 0.06f, 0.07f, 1}, 0.05f));
             const Finish platEdge = [&](const SkV3& p, const SkV3& n) { return studio.metal(platTint, p - lens.middle, n, 0.20f); };
-            DrawSlab(canvas, lens, {platAt, hand, head * -1.0f, platA, platB, 0.105f * unit, platT, platT * 0.32f, platT * 0.35f}, platEdge, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                const Colour top = studio.matte(platTint, platAt + head * platB, out * -1.0f, 0.16f);
-                const Colour bot = studio.matte(Linear(Times(tone, 0.70f)), platAt - head * platB, out * -1.0f, 0.12f);
+            DrawSlab(canvas, lens, {platAt, hand, head * -1.0f, platA, platB, 0.115f * unit, platT, platT * 0.34f, platT * 0.36f}, platEdge, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                const Colour top = studio.matte(platTint, platAt + head * platB, out * -1.0f, 0.14f);
+                const Colour bot = studio.matte(Linear(Times(tone, 0.78f)), platAt - head * platB, out * -1.0f, 0.10f);
                 canvas->drawPath(path, Shaded({-platA, -platB}, {platA, platB}, top, bot, to));
-                DrawReflection(canvas, path, to, platA, platB, 0.08f, 0.22f);
-                const float rx = 0.31f * unit;
-                canvas->drawPath(SkPath::Circle(rx, -0.105f * unit, 0.036f * unit).makeTransform(to), Shaded({rx - 0.036f * unit, -0.141f * unit}, {rx + 0.036f * unit, -0.069f * unit}, {0.99f, 0.96f, 0.85f, 1}, {0.82f, 0.76f, 0.62f, 1}, to));
-                canvas->drawPath(SkPath::Circle(rx, 0.0f, 0.011f * unit).makeTransform(to), Solid({0.03f, 0.032f, 0.038f, 1}));
-                canvas->drawPath(SkPath::Circle(rx, 0.105f * unit, 0.044f * unit).makeTransform(to), Solid({0.025f, 0.028f, 0.035f, 1}));
-                canvas->drawPath(SkPath::Circle(rx, 0.105f * unit, 0.032f * unit).makeTransform(to), Shaded({rx - 0.03f * unit, 0.075f * unit}, {rx + 0.03f * unit, 0.135f * unit}, {0.10f, 0.08f, 0.14f, 1}, {0.015f, 0.015f, 0.022f, 1}, to));
+                DrawReflection(canvas, path, to, platA, platB, 0.08f, 0.14f);
+                const float rx = 0.315f * unit;
+                canvas->drawPath(SkPath::Circle(rx, -0.105f * unit, 0.042f * unit).makeTransform(to), Solid({0.78f, 0.79f, 0.82f, 0.85f}));
+                canvas->drawPath(SkPath::Circle(rx, -0.105f * unit, 0.032f * unit).makeTransform(to), Shaded({rx - 0.032f * unit, -0.137f * unit}, {rx + 0.032f * unit, -0.073f * unit}, {0.98f, 0.98f, 0.96f, 1}, {0.72f, 0.73f, 0.74f, 1}, to));
+                canvas->drawPath(SkPath::Circle(rx, -0.105f * unit, 0.015f * unit).makeTransform(to), Solid({0.95f, 0.94f, 0.88f, 1}));
+                canvas->drawPath(SkPath::Circle(rx, 0.0f, 0.009f * unit).makeTransform(to), Solid({0.025f, 0.026f, 0.032f, 1}));
+                canvas->drawPath(SkPath::Circle(rx, 0.105f * unit, 0.044f * unit).makeTransform(to), Solid({0.020f, 0.022f, 0.028f, 1}));
+                canvas->drawPath(SkPath::Circle(rx, 0.105f * unit, 0.032f * unit).makeTransform(to), Shaded({rx - 0.03f * unit, 0.075f * unit}, {rx + 0.03f * unit, 0.135f * unit}, {0.09f, 0.07f, 0.12f, 1}, {0.012f, 0.012f, 0.018f, 1}, to));
             });
-            const std::array<std::pair<float, float>, 3> ipCams = {{{0.21f, 0.215f}, {0.21f, 0.455f}, {0.42f, 0.335f}}};
+            const std::array<std::pair<float, float>, 3> ipCams = {{{0.195f, 0.195f}, {0.195f, 0.415f}, {0.395f, 0.305f}}};
             std::vector<Item> cams;
             for (int i = 0; i < 3; i++) {
                 const float cx = ipCams[i].first, cy = ipCams[i].second;
-                cams.push_back({lens.seen(posBack(cx, cy, depth / 2 + platT + 0.014f * unit)).z, [&, cx, cy]() {
-                    drawRaisedLens(cx, cy, depth / 2 + platT, 0.112f * unit, 0.028f * unit, false, false, metal);
+                cams.push_back({lens.seen(posBack(cx, cy, depth / 2 + platT + 0.011f * unit)).z, [&, cx, cy]() {
+                    const float ring = 0.106f * unit, thick = 0.022f * unit;
+                    const SkV3 place = posBack(cx, cy, depth / 2 + platT + thick / 2);
+                    DrawSlab(canvas, lens, {place, hand, head * -1.0f, ring, ring, ring, thick, thick * 0.28f, thick * 0.30f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                        canvas->drawPath(path, Solid(Mix(tone, {0.10f, 0.08f, 0.09f, 1}, 0.28f)));
+                        canvas->drawPath(SkPath::Circle(0, 0, ring * 0.88f).makeTransform(to), Solid(Mix(tone, {0.04f, 0.03f, 0.04f, 1}, 0.65f)));
+                        drawFlatLens(to, 0, 0, ring * 0.80f, false, false);
+                    });
                 }});
             }
             runSorted(cams);
         } else if (model == 2) {
-            const float barT = 0.036f * unit, barA = 0.445f * unit, barB = 0.142f * unit;
-            const SkV3 barAt = posBack(0.50f, 0.40f, depth / 2 + barT / 2);
-            DrawSlab(canvas, lens, {barAt, hand, head * -1.0f, barA, barB, barB, barT, barT * 0.28f, barT * 0.32f}, metal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                canvas->drawPath(path, Solid(Mix(tone, {0.06f, 0.065f, 0.075f, 1}, 0.45f)));
-                const float inA = barA - 0.028f * unit, inB = barB - 0.026f * unit;
-                const SkPath visor = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-inA, -inB, inA, inB), inB, inB)).makeTransform(to);
-                canvas->drawPath(visor, Solid({0.025f, 0.028f, 0.035f, 1}));
-                drawFlatLens(to, -0.255f * unit, 0, 0.082f * unit, false, false);
-                drawFlatLens(to, -0.065f * unit, 0, 0.076f * unit, false, false);
-                drawFlatLens(to,  0.125f * unit, 0, 0.082f * unit, true, false);
-                const float fx = 0.315f * unit;
-                canvas->drawPath(SkPath::Circle(fx, -0.044f * unit, 0.028f * unit).makeTransform(to), Shaded({fx - 0.028f * unit, -0.072f * unit}, {fx + 0.028f * unit, -0.016f * unit}, {0.99f, 0.96f, 0.85f, 1}, {0.82f, 0.78f, 0.65f, 1}, to));
-                canvas->drawPath(SkPath::Circle(fx,  0.044f * unit, 0.022f * unit).makeTransform(to), Solid({0.14f, 0.15f, 0.18f, 1}));
-                DrawReflection(canvas, visor, to, inA, inB, 0.05f, 0.28f);
+            const float barT = 0.036f * unit, barA = 0.445f * unit, barB = 0.155f * unit;
+            const SkV3 barAt = posBack(0.50f, 0.33f, depth / 2 + barT / 2);
+            const Colour barCol = isDefCol ? Colour{0.52f, 0.54f, 0.57f, 1} : Mix(tone, {0.55f, 0.57f, 0.60f, 1}, 0.35f);
+            const Finish barMetal = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear(barCol), p - lens.middle, n, 0.20f); };
+            DrawSlab(canvas, lens, {barAt, hand, head * -1.0f, barA, barB, barB, barT, barT * 0.28f, barT * 0.32f}, barMetal, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                const Colour top = studio.metal(Linear(barCol), barAt + head * barB - lens.middle, out * -1.0f, 0.28f);
+                const Colour bot = studio.metal(Linear(Times(barCol, 0.78f)), barAt - head * barB - lens.middle, out * -1.0f, 0.28f);
+                canvas->drawPath(path, Shaded({-barA, -barB}, {barA, barB}, top, bot, to));
+                const float inL = -barA + 0.018f * unit, inR = 0.185f * unit, inB = barB - 0.018f * unit;
+                const SkPath visor = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(inL, -inB, inR, inB), inB, inB)).makeTransform(to);
+                canvas->drawPath(visor, Solid({0.022f, 0.024f, 0.030f, 1}));
+                drawFlatLens(to, -0.285f * unit, 0, 0.072f * unit, false, false);
+                drawFlatLens(to, -0.105f * unit, 0, 0.088f * unit, false, false);
+                drawFlatLens(to,  0.070f * unit, 0, 0.076f * unit, true, false);
+                DrawReflection(canvas, visor, to, (inR - inL) * 0.5f, inB, 0.05f, 0.22f);
+                const float fx = 0.310f * unit;
+                canvas->drawPath(SkPath::Circle(fx, -0.052f * unit, 0.042f * unit).makeTransform(to), Shaded({fx - 0.042f * unit, -0.094f * unit}, {fx + 0.042f * unit, -0.010f * unit}, {0.98f, 0.98f, 0.96f, 1}, {0.82f, 0.83f, 0.85f, 1}, to));
+                canvas->drawPath(SkPath::Circle(fx, -0.052f * unit, 0.020f * unit).makeTransform(to), Solid({1.0f, 0.99f, 0.94f, 1}));
+                canvas->drawPath(SkPath::Circle(fx,  0.056f * unit, 0.038f * unit).makeTransform(to), Solid({0.06f, 0.065f, 0.075f, 1}));
+                canvas->drawPath(SkPath::Circle(fx,  0.056f * unit, 0.024f * unit).makeTransform(to), Solid({0.025f, 0.028f, 0.035f, 1}));
             });
         } else if (model == 3) {
             std::vector<Item> cams;
@@ -952,46 +983,57 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
             }
             runSorted(cams);
         } else if (model == 4) {
-            const float decoT = 0.038f * unit;
+            const float decoT = 0.036f * unit;
             const bool isSquare = gt8Deco == 1;
-            const float decoA = (isSquare ? 0.235f : 0.245f) * unit;
-            const float decoB = (isSquare ? 0.235f : 0.245f) * unit;
-            const float decoCorner = isSquare ? 0.068f * unit : decoA;
-            const SkV3 decoAt = posBack(0.50f, 0.44f, depth / 2 + decoT / 2);
-            const Finish silverDeco = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear({0.82f, 0.83f, 0.86f, 1}), p - lens.middle, n, 0.18f); };
+            const float decoA = (isSquare ? 0.295f : 0.305f) * unit;
+            const float decoB = (isSquare ? 0.295f : 0.305f) * unit;
+            const float decoCorner = isSquare ? 0.085f * unit : decoA;
+            const SkV3 decoAt = posBack(0.37f, 0.365f, depth / 2 + decoT / 2);
+            const Finish silverDeco = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear({0.88f, 0.89f, 0.91f, 1}), p - lens.middle, n, 0.18f); };
             DrawSlab(canvas, lens, {decoAt, hand, head * -1.0f, decoA, decoB, decoCorner, decoT, decoT * 0.28f, decoT * 0.30f}, silverDeco, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                canvas->drawPath(path, Solid({0.78f, 0.79f, 0.82f, 1}));
-                const float inA = decoA - 0.022f * unit, inB = decoB - 0.022f * unit, inC = std::max(decoCorner - 0.022f * unit, 0.04f * unit);
-                const SkPath inner = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-inA, -inB, inA, inB), inC, inC)).makeTransform(to);
-                canvas->drawPath(inner, Shaded({-inA, -inB}, {inA, inB}, {0.11f, 0.12f, 0.14f, 1}, {0.03f, 0.032f, 0.04f, 1}, to));
-                drawFlatLens(to, -0.092f * unit, -0.072f * unit, 0.076f * unit, false, false);
-                drawFlatLens(to,  0.092f * unit, -0.072f * unit, 0.070f * unit, false, false);
-                drawFlatLens(to, -0.010f * unit,  0.092f * unit, 0.082f * unit, true, false);
-                const float fx = 0.128f * unit, fy = 0.078f * unit;
-                canvas->drawPath(SkPath::Circle(fx, fy, 0.024f * unit).makeTransform(to), Shaded({fx - 0.024f * unit, fy - 0.024f * unit}, {fx + 0.024f * unit, fy + 0.024f * unit}, {0.99f, 0.96f, 0.85f, 1}, {0.82f, 0.76f, 0.62f, 1}, to));
-                const float sx = decoA - 0.011f * unit;
-                canvas->drawPath(SkPath::Circle(-sx, 0, 0.009f * unit).makeTransform(to), Solid({0.35f, 0.36f, 0.40f, 1}));
-                canvas->drawPath(SkPath::Circle( sx, 0, 0.009f * unit).makeTransform(to), Solid({0.35f, 0.36f, 0.40f, 1}));
-                DrawReflection(canvas, inner, to, inA, inB, 0.08f, 0.28f);
+                canvas->drawPath(path, Shaded({-decoA, -decoB}, {decoA, decoB}, {0.92f, 0.93f, 0.94f, 1}, {0.78f, 0.79f, 0.82f, 1}, to));
+                const float inA = decoA - 0.018f * unit, inB = decoB - 0.018f * unit, inC = std::max(decoCorner - 0.018f * unit, 0.04f * unit);
+                const SkPath plate = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-inA, -inB, inA, inB), inC, inC)).makeTransform(to);
+                canvas->drawPath(plate, Shaded({-inA, -inB}, {inA, inB}, {0.95f, 0.95f, 0.96f, 1}, {0.83f, 0.84f, 0.86f, 1}, to));
+                const SkPath subPlate = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-0.195f * unit, 0.018f * unit, 0.195f * unit, 0.195f * unit), 0.045f * unit, 0.045f * unit)).makeTransform(to);
+                canvas->drawPath(subPlate, Shaded({-0.195f * unit, 0.018f * unit}, {0.195f * unit, 0.195f * unit}, {0.86f, 0.87f, 0.89f, 1}, {0.80f, 0.81f, 0.83f, 1}, to));
+                canvas->drawPath(SkPath::Circle(-0.105f * unit, -0.095f * unit, 0.102f * unit).makeTransform(to), Solid({0.74f, 0.75f, 0.78f, 1}));
+                drawFlatLens(to, -0.105f * unit, -0.095f * unit, 0.094f * unit, false, false);
+                canvas->drawPath(SkPath::Circle( 0.105f * unit, -0.095f * unit, 0.102f * unit).makeTransform(to), Solid({0.74f, 0.75f, 0.78f, 1}));
+                drawFlatLens(to,  0.105f * unit, -0.095f * unit, 0.094f * unit, false, false);
+                const float px = -0.105f * unit, py = 0.106f * unit, pr = 0.072f * unit;
+                canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(px - pr - 0.008f * unit, py - pr - 0.008f * unit, px + pr + 0.008f * unit, py + pr + 0.008f * unit), 0.026f * unit, 0.026f * unit)).makeTransform(to), Solid({0.72f, 0.73f, 0.76f, 1}));
+                canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(px - pr, py - pr, px + pr, py + pr), 0.022f * unit, 0.022f * unit)).makeTransform(to), Solid({0.022f, 0.025f, 0.032f, 1}));
+                const float ip = pr * 0.56f;
+                canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(px - ip, py - ip, px + ip, py + ip), 0.010f * unit, 0.010f * unit)).makeTransform(to), Shaded({px - ip, py - ip}, {px + ip, py + ip}, {0.10f, 0.15f, 0.30f, 1}, {0.012f, 0.015f, 0.032f, 1}, to));
+                canvas->drawPath(SkPath::Circle(px - ip * 0.35f, py - ip * 0.35f, pr * 0.14f).makeTransform(to), Solid({0.68f, 0.78f, 0.96f, 0.44f}));
+                const float sx = 0.242f * unit;
+                for (const float sideX : {-sx, sx}) {
+                    canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(sideX - 0.034f * unit, -0.058f * unit, sideX + 0.034f * unit, 0.088f * unit), 0.034f * unit, 0.034f * unit)).makeTransform(to), Solid({0.80f, 0.81f, 0.84f, 1}));
+                    canvas->drawPath(SkPath::Circle(sideX, -0.015f * unit, 0.020f * unit).makeTransform(to), Shaded({sideX - 0.02f * unit, -0.035f * unit}, {sideX + 0.02f * unit, 0.005f * unit}, {0.99f, 0.98f, 0.92f, 1}, {0.84f, 0.82f, 0.76f, 1}, to));
+                    canvas->drawPath(SkPath::Circle(sideX,  0.048f * unit, 0.022f * unit).makeTransform(to), Solid({0.62f, 0.63f, 0.66f, 1}));
+                    canvas->drawPath(SkPath::Circle(sideX,  0.048f * unit, 0.010f * unit).makeTransform(to), Solid({0.34f, 0.35f, 0.38f, 1}));
+                }
+                DrawReflection(canvas, plate, to, inA, inB, 0.08f, 0.18f);
             });
         } else {
-            const float blockT = 0.030f * unit, blockA = 0.275f * unit, blockB = 0.195f * unit;
-            const SkV3 blockAt = posBack(0.34f, 0.285f, depth / 2 + blockT / 2);
-            const Colour decoCol = model == 5 ? Colour{0.80f, 0.68f, 0.44f, 1} : Colour{0.34f, 0.36f, 0.40f, 1};
-            const Finish decoFin = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear(decoCol), p - lens.middle, n, 0.16f); };
-            DrawSlab(canvas, lens, {blockAt, hand, head * -1.0f, blockA, blockB, 0.068f * unit, blockT, blockT * 0.28f, blockT * 0.32f}, decoFin, nullptr, [&](const SkMatrix& to, const SkPath& path) {
-                const Colour top = studio.metal(Linear(decoCol), blockAt + head * blockB - lens.middle, out * -1.0f, 0.22f);
-                const Colour bot = studio.metal(Linear(Times(decoCol, 0.72f)), blockAt - head * blockB - lens.middle, out * -1.0f, 0.22f);
-                canvas->drawPath(path, Shaded({-blockA, -blockB}, {blockA, blockB}, top, bot, to));
-                const float inA = blockA - 0.018f * unit, inB = blockB - 0.018f * unit;
-                const SkPath plate = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-inA, -inB, inA, inB), 0.052f * unit, 0.052f * unit)).makeTransform(to);
-                canvas->drawPath(plate, Shaded({-inA, -inB}, {inA, inB}, Times(decoCol, 0.55f), Times(decoCol, 0.32f), to));
-                drawFlatLens(to, -0.145f * unit, -0.042f * unit, 0.078f * unit, false, false);
-                drawFlatLens(to,  0.035f * unit, -0.042f * unit, 0.078f * unit, true, false);
-                drawFlatLens(to, -0.055f * unit,  0.095f * unit, 0.058f * unit, false, false);
-                const float fx = 0.175f * unit, fy = 0.055f * unit;
-                canvas->drawPath(SkPath::Circle(fx, fy, 0.026f * unit).makeTransform(to), Shaded({fx - 0.026f * unit, fy - 0.026f * unit}, {fx + 0.026f * unit, fy + 0.026f * unit}, {0.99f, 0.96f, 0.85f, 1}, {0.82f, 0.76f, 0.62f, 1}, to));
-                DrawReflection(canvas, plate, to, inA, inB, 0.10f, 0.30f);
+            const float blockT = 0.030f * unit, blockA = 0.260f * unit, blockB = 0.235f * unit;
+            const SkV3 blockAt = posBack(0.34f, 0.315f, depth / 2 + blockT / 2);
+            const Colour decoCol = model == 5 ? Colour{0.92f, 0.84f, 0.60f, 1} : Colour{0.44f, 0.46f, 0.50f, 1};
+            const Finish decoFin = [&](const SkV3& p, const SkV3& n) { return studio.metal(Linear(decoCol), p - lens.middle, n, 0.14f); };
+            DrawSlab(canvas, lens, {blockAt, hand, head * -1.0f, blockA, blockB, 0.105f * unit, blockT, blockT * 0.28f, blockT * 0.32f}, decoFin, nullptr, [&](const SkMatrix& to, const SkPath& path) {
+                const Colour hi = model == 5 ? Colour{0.96f, 0.90f, 0.70f, 1} : Colour{0.62f, 0.64f, 0.68f, 1};
+                const Colour lo = model == 5 ? Colour{0.64f, 0.54f, 0.30f, 1} : Colour{0.26f, 0.28f, 0.32f, 1};
+                canvas->drawPath(path, Shaded({-blockA, -blockB}, {blockA, blockB}, hi, lo, to));
+                const SkPath topPill = SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(-0.195f * unit, -0.175f * unit, 0.195f * unit, -0.015f * unit), 0.075f * unit, 0.075f * unit)).makeTransform(to);
+                canvas->drawPath(topPill, Solid({0.025f, 0.028f, 0.035f, 1}));
+                drawFlatLens(to, -0.105f * unit, -0.095f * unit, 0.068f * unit, false, false);
+                drawFlatLens(to,  0.105f * unit, -0.095f * unit, 0.056f * unit, false, false);
+                drawFlatLens(to, -0.105f * unit,  0.100f * unit, 0.082f * unit, false, false);
+                const float fx = 0.105f * unit, fy = 0.100f * unit, fr = 0.082f * unit;
+                canvas->drawPath(SkPath::Circle(fx, fy, fr).makeTransform(to), Shaded({fx - fr, fy - fr}, {fx + fr, fy + fr}, Times(hi, 0.95f), Times(lo, 0.85f), to));
+                canvas->drawPath(SkPath::Circle(fx, fy, fr * 0.56f).makeTransform(to), Shaded({fx - fr * 0.56f, fy - fr * 0.56f}, {fx + fr * 0.56f, fy + fr * 0.56f}, {1.0f, 0.99f, 0.95f, 1}, {0.84f, 0.83f, 0.78f, 1}, to));
+                DrawReflection(canvas, path, to, blockA, blockB, 0.12f, 0.34f);
             });
         }
     };
@@ -1015,7 +1057,7 @@ void Device(SkCanvas* canvas, SkCanvas* device, const std::string& id, const Set
             canvas->drawPath(SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(penX - penW * 0.86f, -penH * 0.82f, penX + penW * 0.86f, penH * 0.82f), penH * 0.55f, penH * 0.55f)).makeTransform(bm), Solid(Times(tone, 0.78f)));
         }
     }
-    if (phone && lens.faces(at + head * longSide, head)) {
+    if (phone && model == 0 && lens.faces(at + head * longSide, head)) {
         const SkMatrix tm = lens.plane(at + head * longSide, hand, out);
         canvas->drawPath(SkPath::Circle(-0.16f * unit, 0, depth * 0.08f).makeTransform(tm), Solid({0.03f, 0.032f, 0.038f, 1}));
         canvas->drawPath(SkPath::Circle(0.16f * unit, 0, depth * 0.08f).makeTransform(tm), Solid({0.03f, 0.032f, 0.038f, 1}));
